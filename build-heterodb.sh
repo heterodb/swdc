@@ -7,7 +7,7 @@ cd `dirname $0`
 
 VERSION="$1"
 GITHASH="$2"
-GITDIR="nvme-strom"
+GITDIR="`cd; pwd`/heterodb-extra"
 
 test -n "$VERSION" -a -n "$GITHASH" || abort "usage: `basename $0` VERSION GITHASH"
 test -e "$GITDIR/.git" || abort "'$GITDIR' is not git repository"
@@ -31,18 +31,12 @@ make -C "$GITDIR" \
     HDB_GITHASH=${GITHASH} rpm || \
     abort "failed on 'make rpm' for '${KMOD_VERSION}-${KMOD_RELEASE}' on '${GITHASH}'"
 
-SPECFILES="${SPECDIR}/heterodb-extra.spec ${SPECDIR}/heterodb-kmod.spec"
-# if [ "${DISTRO}" = "rhel7" ]; then
-#   SPECFILES="$SPECFILES ${SPECDIR}/heterodb-kmod.spec"
-# fi
-
+SPECFILES="${SPECDIR}/heterodb-extra.spec"
 RPMFILES=`rpmspec --rpms -q ${SPECFILES} --undefine=_debugsource_packages`
 for f in $RPMFILES;
 do
   test -e "$RPMDIR/${ARCH}/${f}.rpm" || abort "missing RPM file"
-  if [ -x ~/rpmsign.sh ]; then
-    ~/rpmsign.sh "$RPMDIR/${ARCH}/${f}.rpm" || abort "failed on rpmsign.sh"
-  fi
+  rpmsign --addsign "$RPMDIR/${ARCH}/${f}.rpm" || abort "failed on rpmsign"
   if [ "$INSTALL" -ne 0 ]; then
     if ! echo "$f" | grep -q 'debuginfo'; then
       DEST="docs/yum/${DISTRO}-${ARCH}"

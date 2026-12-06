@@ -7,17 +7,14 @@ cd `dirname $0`
 
 VERSION="$1"
 GITHASH="$2"
-GITDIR="pg-strom"
+GITDIR="`cd; pwd`/pg-strom"
 
 test -n "$VERSION" -a -n "$GITHASH" || abort "VERSION and GITHASH are missing"
 test -e "$GITDIR/.git" || abort "'$GITDIR' is not git repository"
 (cd "$GITDIR"; git pull) || abort "failed on git pull"
 [ `(cd "$GITDIR"; git diff) | wc -l` -eq 0 ] || abort "$GITDIR has local changes"
 (cd "$GITDIR"; git clean -fdx)
-__PGSQL_VERSIONS=`(cd "$GITDIR"; git show $GITHASH:PG_VERSIONS)`
-if [ -n "$__PGSQL_VERSIONS" ]; then
-  PGSQL_VERSIONS="$__PGSQL_VERSIONS"
-fi
+PGSQL_VERSIONS=`(cd "$GITDIR"; git show $GITHASH:files/pg_strom.spec.in | grep '^%package PG' | sed -e 's/%package PG//g')`
 
 mkdir -p ${SRCDIR}
 rm -rf ${RPMDIR}/*
@@ -40,10 +37,8 @@ SRPMFILE=`rpmspec -q --srpm ${NO_DEBUG_SOURCE} ${SPECFILES} | sed "s/${ARCH}\$/s
 for f in $RPMFILES
 do
     FILE="$RPMDIR/${ARCH}/${f}.rpm"
-    test -e "$FILE" || abort "missing RPM file ($FILE)"
-    if [ -x ~/rpmsign.sh ]; then
-      ~/rpmsign.sh "$FILE" || abort "failed on rpmsign.sh ($FILE)"
-    fi
+    test -e "$FILE" || abort "missing RPM file (${FILE})"
+    rpmsign --addsign "$FILE" || abort "failed on rpmsign --addsign '${FILE}'"
     if [ "$INSTALL" -ne 0 ]; then
         if echo "$f" | grep -q 'debuginfo'; then
             DEST="docs/yum/${DISTRO}-debuginfo"
@@ -59,9 +54,7 @@ for f in $SRPMFILE
 do
     FILE="$SRPMDIR/${f}.rpm"
     test -e "$FILE" || abort "missing SRPM file ($FILE)"
-    if [ -x ~/rpmsign.sh ]; then
-      ~/rpmsign.sh "$FILE" || "failed on rpmsign.sh"
-    fi
+    rpmsign --addsign "$FILE" || abort "failed on rpmsign --addsign '$FILE'"
     if [ "$INSTALL" -ne 0 ]; then
 	DEST="docs/yum/${DISTRO}-source"
 	cp -f "$FILE" "$DEST"  || abort "failed on copy"
@@ -85,9 +78,7 @@ do
   do
       FILE="$RPMDIR/${ARCH}/${f}.rpm"
       test -e "$FILE" || abort "missing RPM file ($FILE)"
-      if [ -x ~/rpmsign.sh ]; then
-	  ~/rpmsign.sh "$FILE" || abort "failed on rpmsign.sh"
-      fi
+      rpmsign --addsign "$FILE" || abort "failed on rpmsign --addsign '$FILE'"
       if [ "$INSTALL" -ne 0 ]; then
 	  if echo "$f" | grep -q 'debuginfo'; then
               DEST="docs/yum/${DISTRO}-debuginfo"
@@ -103,9 +94,7 @@ do
   do
       FILE="$SRPMDIR/${f}.rpm"
       test -e "$FILE" || abort "missing SRPM file"
-      if [ -x ~/rpmsign.sh ]; then
-	  ~/rpmsign.sh "$FILE" || "failed on rpmsign.sh"
-      fi
+      rpmsign --addsign "$FILE" || abort "failed on rpmsign --addsign '$FILE'"
       if [ "$INSTALL" -ne 0 ]; then
 	  DEST="docs/yum/${DISTRO}-source"
 	  cp -f "$FILE" "$DEST"  || abort "failed on copy"
@@ -118,8 +107,10 @@ do
   else
       TARBALL="pg_strom-${STROM_VERSION}-${STROM_RELEASE}.tar.gz"
   fi
-  cp -f ${SRCDIR}/${TARBALL} docs/tgz || abort "failed on copy"
-  git add docs/tgz/${TARBALL} || "failed on git add"
+  if [ "$INSTALL" -ne 0 ]; then
+    cp -f ${SRCDIR}/${TARBALL} docs/tgz || abort "failed on copy"
+    git add docs/tgz/${TARBALL} || "failed on git add"
+  fi
 done
 
 exit 0
